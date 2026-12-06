@@ -6901,7 +6901,7 @@ case_number = ""
 case_name = ""
 evidence_number = ""
 examiner = ""
-u_version = "1.0.5"
+u_version = "1.0.6"
 
 
 
