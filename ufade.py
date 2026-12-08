@@ -5129,6 +5129,8 @@ class MyApp(ctk.CTk):
                     self.stop_event.set()
                     return
                 else:
+                    name = chat_name + "_" + str(datetime.now().strftime("%m_%d_%Y_%H_%M_%S"))
+                    hsize = 426
                     prev = png
                     case_begin = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
                     caption = move_chat_focus(ch_direction)
@@ -5185,7 +5187,6 @@ class MyApp(ctk.CTk):
                     if sc_count > 2 and abs(l_hash - first_hash) <= 2:
                             print("is first")
                             self.breakshotloop()
-                    self.shotloop(dvt, app_name, chat_name, ab_count, sc_count, abs_count, direction, imglabel, namefield, png=png, text=text, seen_hashes=seen_hashes, first_hash=first_hash)
             text.configure(text="Chat loop stopped.")
             self.upbutton.configure(state="enabled")
             self.downbutton.configure(state="enabled")
