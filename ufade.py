@@ -1748,7 +1748,7 @@ class MyApp(ctk.CTk):
             change.set(2)
 
 # Decrypting / "unbacking" the Backup
-    def decrypt_itunes(self, b, backupfiles, progress, prog_text, line_list, line_cnt, d_nr, change, l_type="default", tar=None, zip=None):
+    def write_prfs_backup_file(self, zip, zip_names, file_path, filedomain, file):
         unback_path = {
             "KeychainDomain": "/var/Keychain",
             "CameraRollDomain": "/var/mobile",
@@ -1775,12 +1775,50 @@ class MyApp(ctk.CTk):
             "SysSharedContainerDomain": "/var/containers/Shared/SystemGroup"
         }
 
-        #all_apps = installation_proxy.InstallationProxyService(lockdown).get_apps()
-        global all_apps
-        if "all_apps" in globals():
-            pass
+        all_apps = globals().get("all_apps", {})
+        if "AppDomain-" in filedomain:
+            appfile = filedomain.split("-", 1)[1]
+            try:
+                tarpath = all_apps.get(appfile)['Container']
+            except:
+                tarpath = f"/private{unback_path['AppDomain']}/{appfile}"
+        elif "AppDomainGroup-" in filedomain:
+            appfile = filedomain.split("-")[1]
+            tarpath = tarpath = f"/private{unback_path['AppDomainGroup']}/{appfile}"
+            for app in all_apps:
+                try:
+                    if all_apps[app]['GroupContainers'].get(appfile) is not None:
+                            tarpath = all_apps[app]['GroupContainers'].get(appfile)
+                            break
+                    else:
+                        tarpath = f"/private{unback_path['AppDomainGroup']}/{appfile}"
+                except:
+                    tarpath = f"/private{unback_path['AppDomainGroup']}/{appfile}"
+        elif "AppDomainPlugin-" in filedomain:
+            appfile = filedomain.split("-")[1]
+            tarpath = f"/private{unback_path['AppDomainPlugin']}/{appfile}"
+        elif "SysContainerDomain-" in filedomain:
+            appfile = filedomain.split("-")[1]
+            tarpath = f"/private{unback_path['SysContainerDomain']}/{appfile}"
+        elif "SysSharedContainerDomain-" in filedomain:
+            appfile = filedomain.split("-")[1]
+            tarpath = f"/private{unback_path['SysSharedContainerDomain']}/{appfile}"
         else:
-            all_apps = []
+            tarpath = f"/private{unback_path[filedomain]}"
+        tarfile_path = posixpath.join(tarpath, file)
+        unback_set.add(tarfile_path)
+        if "/private/var/mobile/Media" in tarfile_path:
+            m_unback_set.add(tarfile_path.replace("/private/var/mobile/Media", ""))
+        if tarfile_path == "/private/var/mobile/Media":
+            pass
+        elif tarfile_path in zip_names:
+            if not os.path.isdir(file_path):
+                log(f"Skipped duplicate ZIP entry: {tarfile_path.encode('cp1252', errors='ignore').decode('cp1252')} from {filedomain} (already added from another domain)")
+        else:
+            zip.write(file_path, tarfile_path)
+            zip_names.add(tarfile_path)
+
+    def decrypt_itunes(self, b, backupfiles, progress, prog_text, line_list, line_cnt, d_nr, change, l_type="default", tar=None, zip=None):
         log("Starting Backup decryption")
         MIN_TS = time.mktime((1980, 1, 1, 0, 0, 0, 0, 1, -1))
         file_rows = backupfiles.set_index('backupFile')
@@ -1809,47 +1847,7 @@ class MyApp(ctk.CTk):
                 if stat.st_mtime < MIN_TS:
                     os.utime(file_path, (stat.st_atime, MIN_TS))
                 if l_type == "PRFS":
-                    if "AppDomain-" in filedomain:
-                        appfile = filedomain.split("-", 1)[1]
-                        try:
-                            tarpath = all_apps.get(appfile)['Container']
-                        except:
-                            tarpath = f"/private{unback_path['AppDomain']}/{appfile}"
-                    elif "AppDomainGroup-" in filedomain:
-                        appfile = filedomain.split("-")[1]
-                        tarpath = tarpath = f"/private{unback_path['AppDomainGroup']}/{appfile}"
-                        for app in all_apps:
-                            try:
-                                if all_apps[app]['GroupContainers'].get(appfile) is not None:
-                                        tarpath = all_apps[app]['GroupContainers'].get(appfile)
-                                        break
-                                else:
-                                    tarpath = f"/private{unback_path['AppDomainGroup']}/{appfile}"
-                            except:
-                                tarpath = f"/private{unback_path['AppDomainGroup']}/{appfile}"
-                    elif "AppDomainPlugin-" in filedomain:
-                        appfile = filedomain.split("-")[1]
-                        tarpath = f"/private{unback_path['AppDomainPlugin']}/{appfile}"
-                    elif "SysContainerDomain-" in filedomain:
-                        appfile = filedomain.split("-")[1]
-                        tarpath = f"/private{unback_path['SysContainerDomain']}/{appfile}"
-                    elif "SysSharedContainerDomain-" in filedomain:
-                        appfile = filedomain.split("-")[1]
-                        tarpath = f"/private{unback_path['SysSharedContainerDomain']}/{appfile}"
-                    else:
-                        tarpath = f"/private{unback_path[filedomain]}"
-                    tarfile_path = posixpath.join(tarpath, file)
-                    unback_set.add(tarfile_path)
-                    if "/private/var/mobile/Media" in tarfile_path:
-                        m_unback_set.add(tarfile_path.replace("/private/var/mobile/Media", ""))
-                    if tarfile_path == "/private/var/mobile/Media":
-                        pass
-                    elif tarfile_path in zip_names:
-                        if not os.path.isdir(file_path):
-                            log(f"Skipped duplicate ZIP entry: {tarfile_path.encode('cp1252', errors='ignore').decode('cp1252')} from {filedomain} (already added from another domain)")
-                    else:
-                        zip.write(file_path, os.path.join(tarpath, file))
-                        zip_names.add(tarfile_path)
+                    self.write_prfs_backup_file(zip, zip_names, file_path, filedomain, file)
                 else:
                     tar.add(file_path, arcname=os.path.join("iTunes_Backup/",
                         filedomain, file), recursive=False)         #add files to the TAR
@@ -1917,12 +1915,26 @@ class MyApp(ctk.CTk):
         change.set(1)
 
 # Fallback decryption function for older devices
-    def decrypt_old_itunes(self, tar, change):
+    def decrypt_old_itunes(self, tar, change, zip=None):
         log("Using fallback decryption method")
         try:
             bu = Backup.from_path(backup_path=udid, password="12345")
-            unback_alt(bu, os.path.join(".tar_tmp", "itunes_bu"))
-            tar.add(".tar_tmp/itunes_bu", arcname="iTunes_Backup/", recursive=True)
+            if zip is None:
+                unback_alt(bu, os.path.join(".tar_tmp", "itunes_bu"))
+                tar.add(".tar_tmp/itunes_bu", arcname="iTunes_Backup/", recursive=True)
+            else:
+                zip_names = set()
+                file_path = os.path.join(".tar_tmp", "itunes_bu", "prfs_file")
+                os.makedirs(os.path.dirname(file_path), exist_ok=True)
+                for file in bu.iter_files():
+                    if not file.relative_path:
+                        continue
+                    with open(file_path, "wb") as output:
+                        output.write(file.read_bytes())
+                    try:
+                        self.write_prfs_backup_file(zip, zip_names, file_path, file.domain, file.relative_path)
+                    except KeyError:
+                        log(f"Skipped unknown backup domain: {file.domain}")
             change.set(1)
         except Exception as e:
             if is_disk_full(e):
@@ -2248,6 +2260,16 @@ class MyApp(ctk.CTk):
                 panda_backup = threading.Thread(target=lambda: self.init_backup_decrypt(self.change, udid))
                 panda_backup.start()
                 self.wait_variable(self.change)
+                if l_type == "PRFS":
+                    zipname = f'{udid}_prfs_{datetime.now().strftime("%Y_%m_%d_%H_%M_%S")}'
+                    zip = zipfile.ZipFile(f'{zipname}.zip', "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1)
+                    case_json_name = f'{zipname}.case.json'
+                    tar = None
+                else:
+                    tarname = f'{udid}_logical_plus_{datetime.now().strftime("%Y_%m_%d_%H_%M_%S")}'
+                    case_json_name = f'{tarname}.case.json'
+                    tar = tarfile.open(f'{tarname}.tar', "a:")
+                    zip = None
                 if self.change.get() == 1:
                     #get amount of lines (files) of backup
                     line_list = list(backupfiles['backupFile'])                                                        #one entry per backup file (fileID), also for paths that exist in several domains
@@ -2255,17 +2277,9 @@ class MyApp(ctk.CTk):
                     d_nr = 0
                     self.change.set(0)
                     if l_type == "PRFS":
-                        zipname = f'{udid}_prfs_{datetime.now().strftime("%Y_%m_%d_%H_%M_%S")}'
-                        zip = zipfile.ZipFile(f'{zipname}.zip', "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1)
-                        case_json_name = f'{zipname}.case.json'
-                        tar = None
                         decrypt = threading.Thread(target=lambda: self.decrypt_itunes(b, backupfiles, self.progress, self.prog_text, line_list, line_cnt, d_nr, self.change, l_type, zip=zip))
                         decrypt.start()
                     else:
-                        tarname = f'{udid}_logical_plus_{datetime.now().strftime("%Y_%m_%d_%H_%M_%S")}'
-                        case_json_name = f'{tarname}.case.json'
-                        tar = tarfile.open(f'{tarname}.tar', "a:")
-                        zip = None
                         decrypt = threading.Thread(target=lambda: self.decrypt_itunes(b, backupfiles, self.progress, self.prog_text, line_list, line_cnt, d_nr, self.change, l_type, tar=tar))
                         decrypt.start()
 
@@ -2278,11 +2292,7 @@ class MyApp(ctk.CTk):
                     self.progress.pack()
                     self.progress.start()
                     self.change.set(0)
-                    tarname = f'{udid}_logical_plus_{datetime.now().strftime("%Y_%m_%d_%H_%M_%S")}'
-                    case_json_name = f'{tarname}.case.json'
-                    tar = tarfile.open(f'{tarname}.tar', "a:")
-                    zip = None
-                    self.decrypt = threading.Thread(target=lambda: self.decrypt_old_itunes(tar, self.change))
+                    self.decrypt = threading.Thread(target=lambda: self.decrypt_old_itunes(tar, self.change, zip=zip))
                     self.decrypt.start()
 
                 self.wait_variable(self.change)
